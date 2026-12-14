@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalNote(data) {
+      return !('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300);
+    }
+
+    function isValidPaymentMethod(m) {
+      return m in ['Cash', 'M-Pesa', 'Mixx by Yas', 'Tigo Pesa', 'Airtel Money', 'HaloPesa', 'Bank'];
+    }
+
+    function isValidBusiness(data, userId) {
+      return data.ownerId is string &&
+             data.ownerId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 10 &&
+             data.language in ['sw', 'en'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.type in ['income', 'expense'] &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             isValidDateString(data.date) &&
+             isValidPaymentMethod(data.paymentMethod) &&
+             (!('source' in data) || data.source in ['manual', 'auto']) &&
+             (!('status' in data) || data.status in ['confirmed', 'imported', 'capital_loan', 'not_business']) &&
+             (!('referenceId' in data) || data.referenceId == null || (data.referenceId is string && data.referenceId.size() <= 80)) &&
+             (!('counterparty' in data) || data.counterparty == null || (data.counterparty is string && data.counterparty.size() <= 100)) &&
+             (!('fee' in data) || data.fee == null || (data.fee is number && data.fee >= 0 && data.fee <= 100000000)) &&
+             isOptionalNote(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPaymentAccount(data) {
+      return data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+             data.provider in ['M-Pesa', 'Mixx by Yas', 'Airtel Money', 'HaloPesa', 'Bank'] &&
+             data.accountNumber is string && data.accountNumber.size() >= 4 && data.accountNumber.size() <= 40 &&
+             data.aggregator in ['ClickPesa', 'Selcom', 'AzamPay'] &&
+             data.status in ['connected', 'pending', 'error'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSenderRule(data) {
+      return data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCapitalEntry(data) {
+      return data.entryType in ['investment', 'withdrawal'] &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+             isValidDateString(data.date) &&
+             isOptionalNote(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAsset(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.assetType in ['fixed', 'stock'] &&
+             data.value is number && data.value > 0 && data.value <= 1000000000000 &&
+             data.quantity is number && data.quantity >= 0 && data.quantity <= 100000000 &&
+             (!('lowStockThreshold' in data) || data.lowStockThreshold == null || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 1000000)) &&
+             isValidDateString(data.purchaseDate) &&
+             isOptionalNote(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLiability(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.liabilityType in ['loan', 'customer_debt', 'obligation'] &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+             data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= data.amount &&
+             isValidDateString(data.dueDate) &&
+             data.status in ['unpaid', 'partly_paid', 'paid'] &&
+             data.payments is list && data.payments.size() <= 100 &&
+             (data.payments.size() == 0 || data.payments[0] is map) &&
+             isOptionalNote(data) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSettings(data) {
+      return data.language in ['sw', 'en'] &&
+             data.pinEnabled is bool &&
+             (!('pinHash' in data) || data.pinHash == null || (data.pinHash is string && data.pinHash.size() <= 128)) &&
+             data.lowStockAlertEnabled is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Server-side-only webhook routing collection (clients denied all access)
+    match /webhookRoutes/{routeId} {
+      allow read, write: if false;
+    }
+
+    // Per-user businesses collection
+    match /users/{userId}/businesses/{businessId} {
+      allow get: if isOwner(userId) && isValidId(businessId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(businessId) &&
+                       incoming().keys().hasAll(['ownerId', 'name', 'currency', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'name', 'currency', 'language', 'createdAt', 'updatedAt']) &&
+                       isValidBusiness(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(businessId) &&
+                       isValidBusiness(incoming(), userId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'currency', 'language', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(businessId);
+
+      // Transactions: Mapato (income) & Gharama (expense)
+      match /transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(txId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(txId) &&
+                         incoming().keys().hasAll(['type', 'amount', 'category', 'date', 'paymentMethod', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['type', 'amount', 'category', 'date', 'paymentMethod', 'note', 'source', 'status', 'referenceId', 'counterparty', 'fee', 'createdAt', 'updatedAt']) &&
+                         isValidTransaction(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(txId) &&
+                         isValidTransaction(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['type', 'amount', 'category', 'date', 'paymentMethod', 'note', 'source', 'status', 'referenceId', 'counterparty', 'fee', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(txId);
+      }
+
+      // Connected payment accounts (no API secrets stored on client)
+      match /paymentAccounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(accountId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(accountId) &&
+                         incoming().keys().hasAll(['label', 'provider', 'accountNumber', 'aggregator', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['label', 'provider', 'accountNumber', 'aggregator', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidPaymentAccount(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(accountId) &&
+                         isValidPaymentAccount(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['label', 'provider', 'accountNumber', 'aggregator', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(accountId);
+      }
+
+      // Remembered auto-categorisation rules per sender/counterparty
+      match /senderRules/{ruleId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(ruleId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(ruleId) &&
+                         incoming().keys().hasAll(['sender', 'category', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['sender', 'category', 'updatedAt']) &&
+                         isValidSenderRule(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(ruleId) &&
+                         isValidSenderRule(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sender', 'category', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(ruleId);
+      }
+
+      // Capital entries: Mtaji
+      match /capitalEntries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(entryId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['entryType', 'amount', 'date', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['entryType', 'amount', 'date', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidCapitalEntry(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(entryId) &&
+                         isValidCapitalEntry(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['entryType', 'amount', 'date', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(entryId);
+      }
+
+      // Assets: Mali
+      match /assets/{assetId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(assetId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(assetId) &&
+                         incoming().keys().hasAll(['name', 'assetType', 'value', 'quantity', 'purchaseDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'assetType', 'value', 'quantity', 'lowStockThreshold', 'purchaseDate', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidAsset(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(assetId) &&
+                         isValidAsset(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'assetType', 'value', 'quantity', 'lowStockThreshold', 'purchaseDate', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(assetId);
+      }
+
+      // Liabilities: Madeni
+      match /liabilities/{liabilityId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(liabilityId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(liabilityId) &&
+                         incoming().keys().hasAll(['name', 'liabilityType', 'amount', 'amountPaid', 'dueDate', 'status', 'payments', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'liabilityType', 'amount', 'amountPaid', 'dueDate', 'status', 'payments', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidLiability(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(liabilityId) &&
+                         isValidLiability(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'liabilityType', 'amount', 'amountPaid', 'dueDate', 'status', 'payments', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(liabilityId);
+      }
+
+      // Business settings
+      match /settings/{settingsId} {
+        allow get: if isOwner(userId) && isValidId(businessId) && isValidId(settingsId);
+        allow list: if isOwner(userId) && isValidId(businessId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidId(settingsId) &&
+                         incoming().keys().hasAll(['language', 'pinEnabled', 'lowStockAlertEnabled', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['language', 'pinEnabled', 'pinHash', 'lowStockAlertEnabled', 'updatedAt']) &&
+                         isValidSettings(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidSettings(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['language', 'pinEnabled', 'pinHash', 'lowStockAlertEnabled', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(businessId) && isValidId(settingsId);
+      }
+    }
+  }
+}

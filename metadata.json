@@ -1,0 +1,8 @@
+{
+  "name": "Remix Biashara Yangu",
+  "description": "Small-business tracker for Tanzanian entrepreneurs covering income, expenses, profit/loss, capital, assets, liabilities, cash flow, and reports in TZS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

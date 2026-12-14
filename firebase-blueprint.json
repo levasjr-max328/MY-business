@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "Business": {
+      "title": "Business",
+      "description": "A small business owned by a user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Business display name (1..80 chars)" },
+        "currency": { "type": "string", "description": "ISO currency code, default TZS" },
+        "language": { "type": "string", "enum": ["sw", "en"], "description": "Preferred UI language" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["ownerId", "name", "currency", "language", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Income (Mapato) or Expense (Gharama) record",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "amount": { "type": "number", "description": "Positive amount in TZS" },
+        "category": { "type": "string" },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "M-Pesa", "Tigo Pesa", "Airtel Money", "HaloPesa", "Bank"] },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["type", "amount", "category", "date", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "CapitalEntry": {
+      "title": "CapitalEntry",
+      "description": "Capital investment or withdrawal (Mtaji), excluded from profit/loss",
+      "type": "object",
+      "properties": {
+        "entryType": { "type": "string", "enum": ["investment", "withdrawal"] },
+        "amount": { "type": "number", "description": "Positive amount in TZS" },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["entryType", "amount", "date", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Fixed asset or inventory stock (Mali)",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "assetType": { "type": "string", "enum": ["fixed", "stock"] },
+        "value": { "type": "number", "description": "Total value in TZS (> 0)" },
+        "quantity": { "type": "number", "description": "Quantity on hand (>= 0)" },
+        "lowStockThreshold": { "type": "number", "description": "Alert threshold for stock items" },
+        "purchaseDate": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "assetType", "value", "quantity", "purchaseDate", "createdAt", "updatedAt"]
+    },
+    "Liability": {
+      "title": "Liability",
+      "description": "Loan, customer debt, or obligation (Madeni)",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Creditor or debtor name" },
+        "liabilityType": { "type": "string", "enum": ["loan", "customer_debt", "obligation"] },
+        "amount": { "type": "number", "description": "Original principal (> 0)" },
+        "amountPaid": { "type": "number", "description": "Total paid so far (>= 0, <= amount)" },
+        "dueDate": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "status": { "type": "string", "enum": ["unpaid", "partly_paid", "paid"] },
+        "payments": { "type": "array", "description": "Bounded payment history (<= 100 items)" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "liabilityType", "amount", "amountPaid", "dueDate", "status", "payments", "createdAt", "updatedAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Per-business preferences including language and optional hashed PIN lock",
+      "type": "object",
+      "properties": {
+        "language": { "type": "string", "enum": ["sw", "en"] },
+        "pinEnabled": { "type": "boolean" },
+        "pinHash": { "type": "string", "description": "Optional SHA-256 hex digest of PIN" },
+        "lowStockAlertEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Submitted via FieldValue.serverTimestamp()" }
+      },
+      "required": ["language", "pinEnabled", "lowStockAlertEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Businesses owned by user"
+    },
+    "/users/{userId}/businesses/{businessId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Income and expense records"
+    },
+    "/users/{userId}/businesses/{businessId}/capitalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/CapitalEntry" },
+      "description": "Capital investments and withdrawals"
+    },
+    "/users/{userId}/businesses/{businessId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Fixed assets and stock inventory"
+    },
+    "/users/{userId}/businesses/{businessId}/liabilities/{liabilityId}": {
+      "schema": { "$ref": "#/entities/Liability" },
+      "description": "Loans, customer debts, and obligations"
+    },
+    "/users/{userId}/businesses/{businessId}/settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "App and business settings document"
+    }
+  }
+}
